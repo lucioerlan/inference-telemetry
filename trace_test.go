@@ -20,6 +20,7 @@ func TestExporterAcknowledgement(t *testing.T) {
 		accept bool
 	}{
 		{200, `{}`, true},
+		{200, `null`, false},
 		{200, `{"partialSuccess":{"rejectedSpans":"0"}}`, true},
 		{200, `{"partialSuccess":{"rejectedSpans":"1"}}`, false},
 		{200, `{"partialSuccess":{"rejectedSpans":1}}`, false},

@@ -68,12 +68,14 @@ func export(ctx context.Context, c *http.Client, r result) bool {
 	if response.StatusCode != http.StatusOK {
 		return false
 	}
-	var ack struct {
+	// A JSON null body unmarshals into a zero-value struct without an error.
+	// Keep the pointer so only a response object can acknowledge this span.
+	var ack *struct {
 		Partial struct {
 			Rejected json.Number `json:"rejectedSpans"`
 		} `json:"partialSuccess"`
 	}
 	raw, err := io.ReadAll(io.LimitReader(response.Body, 4097))
-	return err == nil && len(raw) <= 4096 && json.Unmarshal(raw, &ack) == nil &&
+	return err == nil && len(raw) <= 4096 && json.Unmarshal(raw, &ack) == nil && ack != nil &&
 		(ack.Partial.Rejected == "" || ack.Partial.Rejected == "0")
 }
