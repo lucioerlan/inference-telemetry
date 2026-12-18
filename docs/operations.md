@@ -42,6 +42,12 @@ In the trace backend, filter for service `inference-telemetry` and span `chat.sy
 | Trace loss | Compare local export failures with Collector queue and egress failures. | Check the backend TLS chain and client certificate. Restore connectivity before changing the queue size. Lost in-memory spans cannot be reconstructed. |
 | Cost projection jumps | Compare debits grouped by `source` with the timeout rate. | Review missing usage fields and reconcile failed ledger writes using the authoritative accounting system. |
 
+### Investigate a silence warning
+
+Inspect `synthetic:streams_with_content:increase10m` alongside `synthetic:stall_ratio:10m` for the affected job and namespace. A blank ratio may mean no text arrived. Check failures and freshness first. Use the raw two-second bucket to investigate threshold crossings. Grafana's p95 is interpolated.
+
+Compare a dedicated canary through the usual ingress with one pointed directly at the same gateway in a controlled namespace. Use the same model, token limit and route permissions. Charge both to the synthetic budget. A pause isolated to ingress warrants checking buffering and flush settings. Correlated pauses warrant comparing upstream timings, worker saturation and the wait for final usage. A client-side observation alone cannot identify the cause.
+
 ## Rotation and rollback
 
 Rotate the gateway key by authorizing the new token hash before changing the Secret. Confirm successful samples from both replicas after projection catches up. Remove the previous hash only after cutover. For trace certificate or gateway CA changes, roll the Deployment to reload trust material.
