@@ -1,0 +1,73 @@
+{{- if .Values.monitor.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    {{- include "it.selector" . | nindent 4 }}
+    {{- with .Values.monitor.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "it.selector" . | nindent 6 }}
+  endpoints:
+    - port: metrics
+      interval: 15s
+      scrapeTimeout: 5s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    {{- include "it.selector" . | nindent 4 }}
+    {{- with .Values.monitor.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+{{ .Files.Get "files/rules.yaml" | indent 2 }}
+{{- end }}
+{{- if .Values.dashboard.enabled }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-grafana
+  labels:
+    {{- toYaml .Values.dashboard.labels | nindent 4 }}
+data:
+  inference-telemetry.json: |
+{{ .Files.Get "files/dashboard.json" | indent 4 }}
+{{- end }}
+{{- if .Values.monitor.enabled }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ .Release.Name }}-coverage
+  labels:
+    {{- include "it.selector" . | nindent 4 }}
+    {{- with .Values.monitor.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: {{ .Release.Name }}-coverage
+      rules:
+        - alert: SyntheticFleetMissing
+          expr: |
+            absent_over_time(synthetic_stream_last_run_timestamp_seconds{namespace="{{ .Release.Namespace }}",service="{{ .Release.Name }}"}[3m])
+          for: 1m
+          labels: {severity: warning, component: inference}
+          annotations:
+            summary: "No successful probe scrape for this release"
+        - alert: GatewaySignalsMissing
+          expr: |
+            absent_over_time(gateway_in_flight{namespace="{{ .Release.Namespace }}",service="{{ .Values.gateway.release }}"}[3m])
+          for: 1m
+          labels: {severity: warning, component: inference}
+          annotations:
+            summary: "Gateway metrics have disappeared"
+{{- end }}

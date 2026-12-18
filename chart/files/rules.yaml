@@ -1,0 +1,100 @@
+groups:
+  - name: inference-telemetry
+    interval: 30s
+    rules:
+      - record: gateway:admitted:rate5m
+        expr: |
+          sum by (namespace, job) (
+            rate(gateway_requests_total{status=~"complete|partial|timeout|overloaded|upstream_error"}[5m])
+          )
+      - record: gateway:error_ratio:rate5m
+        expr: |
+          (
+            sum by (namespace, job) (
+              rate(gateway_requests_total{status=~"partial|timeout|overloaded|upstream_error"}[5m])
+            )
+            or (0 * gateway:admitted:rate5m)
+          ) / (gateway:admitted:rate5m > 0)
+      - record: gateway:admitted:rate30m
+        expr: |
+          sum by (namespace, job) (
+            rate(gateway_requests_total{status=~"complete|partial|timeout|overloaded|upstream_error"}[30m])
+          )
+      - record: gateway:error_ratio:rate30m
+        expr: |
+          (
+            sum by (namespace, job) (
+              rate(gateway_requests_total{status=~"partial|timeout|overloaded|upstream_error"}[30m])
+            )
+            or (0 * gateway:admitted:rate30m)
+          ) / (gateway:admitted:rate30m > 0)
+      - record: gateway:admitted:rate1h
+        expr: |
+          sum by (namespace, job) (
+            rate(gateway_requests_total{status=~"complete|partial|timeout|overloaded|upstream_error"}[1h])
+          )
+      - record: gateway:error_ratio:rate1h
+        expr: |
+          (
+            sum by (namespace, job) (
+              rate(gateway_requests_total{status=~"partial|timeout|overloaded|upstream_error"}[1h])
+            )
+            or (0 * gateway:admitted:rate1h)
+          ) / (gateway:admitted:rate1h > 0)
+      - record: gateway:admitted:rate6h
+        expr: |
+          sum by (namespace, job) (
+            rate(gateway_requests_total{status=~"complete|partial|timeout|overloaded|upstream_error"}[6h])
+          )
+      - record: gateway:error_ratio:rate6h
+        expr: |
+          (
+            sum by (namespace, job) (
+              rate(gateway_requests_total{status=~"partial|timeout|overloaded|upstream_error"}[6h])
+            )
+            or (0 * gateway:admitted:rate6h)
+          ) / (gateway:admitted:rate6h > 0)
+      - record: gateway:charge_usd_per_hour:rate15m
+        expr: |
+          sum by (namespace, job, source) (rate(gateway_charge_microusd_total[15m])) * 3600 / 1e6
+      - alert: InferenceFastBurn
+        expr: |
+          (gateway:error_ratio:rate1h > 14.4 * 0.005)
+          and (gateway:error_ratio:rate5m > 14.4 * 0.005)
+          and (gateway:admitted:rate5m > 0.2)
+        for: 2m
+        labels: {severity: critical, component: inference}
+        annotations:
+          summary: "The one-hour and five-minute error budgets are burning above 14.4x"
+      - alert: InferenceSlowBurn
+        expr: |
+          (gateway:error_ratio:rate6h > 6 * 0.005)
+          and (gateway:error_ratio:rate30m > 6 * 0.005)
+          and (gateway:admitted:rate30m > 0.05)
+        for: 15m
+        labels: {severity: warning, component: inference}
+        annotations:
+          summary: "The six-hour and thirty-minute error budgets are burning above 6x"
+      - alert: SyntheticStreamFailure
+        expr: |
+          sum by (namespace, job) (increase(synthetic_stream_runs_total{outcome!="complete"}[5m])) >= 3
+          and
+          sum by (namespace, job) (increase(synthetic_stream_runs_total{outcome="complete"}[5m])) == 0
+        for: 1m
+        labels: {severity: critical, component: inference}
+        annotations:
+          summary: "Synthetic streams are failing even at low traffic"
+      - alert: SyntheticProbeStale
+        expr: |
+          time() - synthetic_stream_last_run_timestamp_seconds > 120
+        for: 1m
+        labels: {severity: warning, component: inference}
+        annotations:
+          summary: "A reachable probe has stopped registering samples"
+      - alert: SyntheticTraceLoss
+        expr: |
+          sum by (namespace, job) (increase(synthetic_trace_exports_total{result="failed"}[10m])) > 2
+        for: 1m
+        labels: {severity: warning, component: inference}
+        annotations:
+          summary: "The probe lost multiple spans before local acknowledgement"

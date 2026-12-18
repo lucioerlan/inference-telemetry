@@ -1,0 +1,5 @@
+# Isolated fixture only. The bundled development gateway speaks HTTP.
+gateway:
+  release: gateway
+  scheme: http
+  port: 8080

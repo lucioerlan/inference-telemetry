@@ -1,0 +1,15 @@
+# Routing fragment. Merge with existing receivers instead of replacing the root.
+route:
+  receiver: operations
+  routes:
+    - receiver: inference-operators
+      matchers:
+        - 'component="inference"'
+      group_by: [namespace, job]
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 4h
+inhibit_rules:
+  - source_matchers: ['alertname="InferenceFastBurn"']
+    target_matchers: ['alertname="InferenceSlowBurn"']
+    equal: [namespace, job]

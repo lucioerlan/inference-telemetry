@@ -1,0 +1,52 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    {{- include "it.selector" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "it.selector" . | nindent 4 }}
+  ports:
+    - {name: metrics, port: 9091, targetPort: metrics}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "it.selector" . | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: {{ .Values.monitor.namespace | quote }}}
+          podSelector:
+            matchLabels:
+              {{- toYaml .Values.monitor.podLabels | nindent 14 }}
+      ports:
+        - {port: 9091, protocol: TCP}
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+          podSelector:
+            matchLabels: {k8s-app: kube-dns}
+      ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+    - to:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/instance: {{ .Values.gateway.release | quote }}}
+      ports:
+        - {port: {{ .Values.gateway.port }}, protocol: TCP}
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: {{ .Values.sink.namespace | quote }}}
+          podSelector:
+            matchLabels:
+              {{- toYaml .Values.sink.podLabels | nindent 14 }}
+      ports:
+        - {port: {{ .Values.sink.port }}, protocol: TCP}

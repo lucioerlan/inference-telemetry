@@ -1,0 +1,40 @@
+rule_files:
+  - ../chart/files/rules.yaml
+evaluation_interval: 30s
+tests:
+  - name: accepted failures burn both windows while denials stay outside the denominator
+    interval: 30s
+    input_series:
+      - series: 'gateway_requests_total{namespace="ai",job="gateway",status="complete"}'
+        values: '0+90x130'
+      - series: 'gateway_requests_total{namespace="ai",job="gateway",status="partial"}'
+        values: '0+10x130'
+      - series: 'gateway_requests_total{namespace="ai",job="gateway",status="budget"}'
+        values: '0+500x130'
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: InferenceFastBurn
+        exp_alerts:
+          - exp_labels: {namespace: ai, job: gateway, component: inference, severity: critical}
+            exp_annotations:
+              summary: "The one-hour and five-minute error budgets are burning above 14.4x"
+  - name: idle targets do not report success
+    interval: 30s
+    input_series:
+      - series: 'gateway_requests_total{namespace="ai",job="gateway",status="complete"}'
+        values: '8+0x15'
+    promql_expr_test:
+      - expr: gateway:error_ratio:rate5m
+        eval_time: 7m
+        exp_samples: []
+  - name: active targets with no failure series report zero
+    interval: 30s
+    input_series:
+      - series: 'gateway_requests_total{namespace="ai",job="gateway",status="complete"}'
+        values: '0+2x15'
+    promql_expr_test:
+      - expr: gateway:error_ratio:rate5m
+        eval_time: 7m
+        exp_samples:
+          - labels: 'gateway:error_ratio:rate5m{namespace="ai",job="gateway"}'
+            value: 0

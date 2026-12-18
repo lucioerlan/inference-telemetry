@@ -1,0 +1,7 @@
+.env*
+*.pem
+*.key
+*.token
+*.out
+/inference-telemetry
+.DS_Store

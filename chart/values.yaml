@@ -1,0 +1,33 @@
+replicas: 2
+probe:
+  image: inference-telemetry:1.0.0
+  tokenSecret: synthetic-gateway
+  resources:
+    requests: {cpu: 25m, memory: 32Mi}
+    limits: {cpu: 200m, memory: 96Mi}
+gateway:
+  # Same namespace as the canary. The supplied gateway chart serves HTTP.
+  release: gateway
+  scheme: https
+  port: 8443
+  caSecret: ""
+collector:
+  image: otel/opentelemetry-collector-contrib:0.167.0
+  resources:
+    requests: {cpu: 50m, memory: 96Mi}
+    limits: {cpu: 300m, memory: 256Mi}
+sink:
+  service: traces
+  namespace: monitoring
+  port: 4318
+  podLabels: {app.kubernetes.io/name: traces}
+  # A pre-existing Secret with ca.crt, tls.crt and tls.key for mTLS.
+  tlsSecret: synthetic-trace-client
+monitor:
+  enabled: true
+  namespace: monitoring
+  podLabels: {app.kubernetes.io/name: prometheus}
+  labels: {}
+dashboard:
+  enabled: true
+  labels: {grafana_dashboard: "1"}

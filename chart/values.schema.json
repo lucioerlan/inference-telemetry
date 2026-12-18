@@ -1,0 +1,71 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["replicas", "probe", "gateway", "collector", "sink", "monitor", "dashboard"],
+  "definitions": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+      "maxLength": 63
+    },
+    "port": {"type": "integer", "minimum": 1, "maximum": 65535},
+    "selector": {"type": "object", "minProperties": 1, "additionalProperties": {"type": "string"}},
+    "image": {"type": "string", "minLength": 1},
+    "labels": {"type": "object", "additionalProperties": {"type": "string"}}
+  },
+  "properties": {
+    "replicas": {"type": "integer", "minimum": 2, "maximum": 10},
+    "gateway": {
+      "type": "object",
+      "required": ["release", "scheme", "port"],
+      "properties": {
+        "release": {"$ref": "#/definitions/name"},
+        "scheme": {"enum": ["https", "http"]},
+        "port": {"$ref": "#/definitions/port"},
+        "caSecret": {"anyOf": [{"const": ""}, {"$ref": "#/definitions/name"}]}
+      }
+    },
+    "sink": {
+      "type": "object",
+      "required": ["service", "namespace", "port", "podLabels", "tlsSecret"],
+      "properties": {
+        "service": {"$ref": "#/definitions/name"},
+        "namespace": {"$ref": "#/definitions/name"},
+        "port": {"$ref": "#/definitions/port"},
+        "podLabels": {"$ref": "#/definitions/selector"},
+        "tlsSecret": {"$ref": "#/definitions/name"}
+      }
+    },
+    "monitor": {
+      "type": "object",
+      "required": ["enabled", "podLabels", "namespace"],
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "labels": {"$ref": "#/definitions/labels"},
+        "podLabels": {"$ref": "#/definitions/selector"},
+        "namespace": {"$ref": "#/definitions/name"}
+      }
+    },
+    "probe": {
+      "type": "object",
+      "required": ["image", "tokenSecret", "resources"],
+      "properties": {
+        "image": {"$ref": "#/definitions/image"},
+        "tokenSecret": {"$ref": "#/definitions/name"}
+      }
+    },
+    "collector": {
+      "type": "object",
+      "required": ["image", "resources"],
+      "properties": {"image": {"$ref": "#/definitions/image"}}
+    },
+    "dashboard": {
+      "type": "object",
+      "required": ["enabled", "labels"],
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "labels": {"$ref": "#/definitions/labels"}
+      }
+    }
+  }
+}

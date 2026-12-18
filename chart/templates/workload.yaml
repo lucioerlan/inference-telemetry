@@ -1,0 +1,127 @@
+{{- if not (has .Values.gateway.scheme (list "https" "http")) }}
+{{- fail "gateway.scheme must be http or https" }}
+{{- end }}
+{{- if lt (int .Values.replicas) 2 }}
+{{- fail "at least two replicas are required for the disruption budget" }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-collector
+data:
+  collector.yaml: |
+{{ .Files.Get "files/collector.yaml" | indent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+spec:
+  replicas: {{ .Values.replicas }}
+  progressDeadlineSeconds: 300
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      {{- include "it.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "it.selector" . | nindent 8 }}
+        gateway-client: "true"
+      annotations:
+        checksum/config: {{ .Files.Get "files/collector.yaml" | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 20
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- include "it.selector" . | nindent 14 }}
+      containers:
+        - name: probe
+          image: {{ .Values.probe.image | quote }}
+          securityContext:
+            {{- include "it.secure" . | nindent 12 }}
+          env:
+            - name: GATEWAY_ORIGIN
+              value: {{ printf "%s://%s.%s.svc:%d" .Values.gateway.scheme .Values.gateway.release .Release.Namespace (int .Values.gateway.port) | quote }}
+            - {name: ALLOW_HTTP, value: {{ eq .Values.gateway.scheme "http" | quote }}}
+            - {name: TOKEN_FILE, value: /auth/token}
+            - {name: GOMEMLIMIT, value: "64MiB"}
+            {{- if .Values.gateway.caSecret }}
+            - {name: SSL_CERT_FILE, value: /gateway-tls/ca.crt}
+            {{- end }}
+          ports:
+            - {name: metrics, containerPort: 9091}
+          readinessProbe:
+            httpGet: {path: /live, port: metrics}
+          livenessProbe:
+            httpGet: {path: /live, port: metrics}
+          volumeMounts:
+            - {name: key, mountPath: /auth, readOnly: true}
+            {{- if .Values.gateway.caSecret }}
+            - {name: gateway-ca, mountPath: /gateway-tls, readOnly: true}
+            {{- end }}
+          resources:
+            {{- toYaml .Values.probe.resources | nindent 12 }}
+        - name: collector
+          image: {{ .Values.collector.image | quote }}
+          args: ["--config=/conf/collector.yaml"]
+          securityContext:
+            {{- include "it.secure" . | nindent 12 }}
+          env:
+            - name: TRACE_ORIGIN
+              value: {{ printf "https://%s.%s.svc:%d" .Values.sink.service .Values.sink.namespace (int .Values.sink.port) | quote }}
+            - {name: GOMEMLIMIT, value: "160MiB"}
+          ports:
+            - {name: health, containerPort: 13133}
+          livenessProbe:
+            httpGet: {path: /, port: health}
+            initialDelaySeconds: 10
+          volumeMounts:
+            - {name: config, mountPath: /conf, readOnly: true}
+            - {name: sink, mountPath: /tls, readOnly: true}
+          resources:
+            {{- toYaml .Values.collector.resources | nindent 12 }}
+      volumes:
+        - name: key
+          secret:
+            secretName: {{ .Values.probe.tokenSecret | quote }}
+            defaultMode: 0440
+            items:
+              - {key: token, path: token}
+        - name: sink
+          secret: {secretName: {{ .Values.sink.tlsSecret | quote }}, defaultMode: 0440}
+        {{- if .Values.gateway.caSecret }}
+        - name: gateway-ca
+          secret:
+            secretName: {{ .Values.gateway.caSecret | quote }}
+            defaultMode: 0440
+            items:
+              - {key: ca.crt, path: ca.crt}
+        {{- end }}
+        - name: config
+          configMap: {name: {{ .Release.Name }}-collector}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ .Release.Name }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      {{- include "it.selector" . | nindent 6 }}
