@@ -72,8 +72,8 @@ Gateway counters include synthetic calls. Their labels do not identify the tenan
 ## Data boundaries
 
 - Only the probe reads the gateway secret. A fresh file read before each sample supports projected Secret rotation. The token stays out of both trace and metric types.
-- The parser discards answer fragments. Result objects retain timing, a content flag and one of nine outcomes. A probe exposes nine run counters, two export counters, one freshness gauge and two 13-series classic histograms, or 38 application series per replica before scrape metadata.
-- The [OTLP encoder](../trace.go) generates random trace and span IDs. It emits a single client span with a fixed operation name, an outcome and an optional first-content event. The span describes the synthetic client only. It cannot establish a parent relationship with an uninstrumented gateway.
+- The parser discards answer fragments. Result objects retain timing, a content flag and one of nine outcomes. A probe exposes nine run counters, two export counters, one freshness gauge and three 13-series classic histograms, or 51 application series per replica before scrape metadata.
+- The [OTLP encoder](../trace.go) generates random trace and span IDs. It emits a single client span with a fixed operation name, an outcome, an optional first-content event and the maximum silence attribute when text arrives. The span describes the synthetic client only. It cannot establish a parent relationship with an uninstrumented gateway.
 - A queue of eight results decouples export from sampling. A full queue, rejected span or failed local POST increments the export failure counter. The Collector batches spans in memory and retries the backend for up to one minute. Local acknowledgement cannot prove durable ingestion.
 - Plain HTTP to the Collector is confined to pod loopback. The backend requires mutual TLS. Network policies apply to the whole pod, so a sidecar and probe share the same egress rights. Treat both images as one trust boundary.
 
