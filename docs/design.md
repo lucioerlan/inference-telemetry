@@ -36,6 +36,12 @@ The parser accepts a single choice and text content. A finish reason may share t
 
 Input is capped at 16 KiB of response headers, 128 KiB per event and 4 MiB per stream. A scanner read error before content is classified as transport failure and after content as partial. This includes a line too large for the scanner. A block of many short lines exceeding the event limit yields a protocol failure.
 
+## Time without text
+
+For each [stream with content](specs/stream-silence.md), keep the previous content timestamp and the longest gap. The parser uses a monotonic clock. It observes a gap at each nonempty text delta and once more on exit, so a missing marker or timeout still contributes its observed tail. A partial tail can underestimate how long the reader would have waited. A first and only delta followed by an immediate marker has a near-zero gap.
+
+The probe exports the maximum as a histogram in seconds and an integer `stream.max_silence_ns` span attribute. A hundred deltas and one delta each contribute one observation. With no text, neither export includes a silence sample. The recording rule subtracts the fraction of observations in the cumulative two-second bucket from one. Rate calculations handle per-replica resets before aggregation. The warning requires ten estimated samples over ten minutes and a ratio above 20% for two consecutive minutes. This warning is independent of the completion SLO.
+
 ## Availability accounting
 
 The source of the SLO is the [gateway's terminal counter](https://github.com/lucioerlan/inference-gateway/blob/main/src/http.js). Eligible outcomes are complete, partial, timeout, overloaded and upstream error. Denials during admission, cancellations and ledger unavailability are excluded. The SLO measures provider-bound completion. An admission outage can leave this series empty, so monitor ledger faults and synthetic failures independently.
@@ -66,8 +72,8 @@ Gateway counters include synthetic calls. Their labels do not identify the tenan
 ## Data boundaries
 
 - Only the probe reads the gateway secret. A fresh file read before each sample supports projected Secret rotation. The token stays out of both trace and metric types.
-- The parser discards answer fragments. Result objects retain timing, a content flag and one of nine outcomes. A probe exposes nine run counters, two export counters, one freshness gauge and two 13-series classic histograms, or 38 application series per replica before scrape metadata.
-- The [OTLP encoder](../trace.go) generates random trace and span IDs. It emits a single client span with a fixed operation name, an outcome and an optional first-content event. The span describes the synthetic client only. It cannot establish a parent relationship with an uninstrumented gateway.
+- The parser discards answer fragments. Result objects retain timing, a content flag and one of nine outcomes. A probe exposes nine run counters, two export counters, one freshness gauge and three 13-series classic histograms, or 51 application series per replica before scrape metadata.
+- The [OTLP encoder](../trace.go) generates random trace and span IDs. It emits a single client span with a fixed operation name, an outcome, an optional first-content event and the maximum silence attribute when text arrives. The span describes the synthetic client only. It cannot establish a parent relationship with an uninstrumented gateway.
 - A queue of eight results decouples export from sampling. A full queue, rejected span or failed local POST increments the export failure counter. The Collector batches spans in memory and retries the backend for up to one minute. Local acknowledgement cannot prove durable ingestion.
 - Plain HTTP to the Collector is confined to pod loopback. The backend requires mutual TLS. Network policies apply to the whole pod, so a sidecar and probe share the same egress rights. Treat both images as one trust boundary.
 

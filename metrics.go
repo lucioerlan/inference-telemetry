@@ -37,10 +37,10 @@ func (h histogram) write(w io.Writer, metric string) {
 }
 
 type snapshot struct {
-	runs             [len(names)]uint64
-	first, duration  histogram
-	last             int64
-	accepted, failed uint64
+	runs                     [len(names)]uint64
+	first, duration, silence histogram
+	last                     int64
+	accepted, failed         uint64
 }
 
 type registry struct {
@@ -55,6 +55,7 @@ func (m *registry) observe(r result) {
 	m.s.duration.add(r.elapsed)
 	if r.seen {
 		m.s.first.add(r.first)
+		m.s.silence.add(r.silence)
 	}
 	m.s.last = time.Now().Unix()
 }
@@ -85,4 +86,5 @@ func (m *registry) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 	fmt.Fprintf(w, "synthetic_trace_exports_total{result=\"failed\"} %d\n", s.failed)
 	s.first.write(w, "synthetic_stream_first_content_seconds")
 	s.duration.write(w, "synthetic_stream_duration_seconds")
+	s.silence.write(w, "synthetic_stream_max_silence_seconds")
 }

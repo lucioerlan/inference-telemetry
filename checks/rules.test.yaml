@@ -38,3 +38,21 @@ tests:
         exp_samples:
           - labels: 'gateway:error_ratio:rate5m{namespace="ai",job="gateway"}'
             value: 0
+  - name: sustained pauses with sufficient traffic and an isolated low-volume job
+    interval: 30s
+    input_series:
+      - series: 'synthetic_stream_max_silence_seconds_count{namespace="ai",job="dense"}'
+        values: '0+2x30'
+      - series: 'synthetic_stream_max_silence_seconds_bucket{namespace="ai",job="dense",le="2"}'
+        values: '0+1x30'
+      - series: 'synthetic_stream_max_silence_seconds_count{namespace="ai",job="sparse"}'
+        values: '0+0x12 1+0x18'
+      - series: 'synthetic_stream_max_silence_seconds_bucket{namespace="ai",job="sparse",le="2"}'
+        values: '0+0x31'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: SyntheticStreamStalls
+        exp_alerts:
+          - exp_labels: {namespace: ai, job: dense, component: inference, severity: warning}
+            exp_annotations:
+              summary: "Over 20% of synthetic streams paused for more than two seconds after text began"
