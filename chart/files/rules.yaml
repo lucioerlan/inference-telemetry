@@ -98,3 +98,23 @@ groups:
         labels: {severity: warning, component: inference}
         annotations:
           summary: "The probe lost multiple spans before local acknowledgement"
+      - record: synthetic:streams_with_content:increase10m
+        expr: |
+          sum by (namespace, job) (
+            increase(synthetic_stream_max_silence_seconds_count[10m])
+          )
+      - record: synthetic:stall_ratio:10m
+        expr: |
+          1 - (
+            sum by (namespace, job) (
+              increase(synthetic_stream_max_silence_seconds_bucket{le="2"}[10m])
+            ) / (synthetic:streams_with_content:increase10m > 0)
+          )
+      - alert: SyntheticStreamStalls
+        expr: |
+          (synthetic:stall_ratio:10m > 0.20)
+          and (synthetic:streams_with_content:increase10m >= 10)
+        for: 2m
+        labels: {severity: warning, component: inference}
+        annotations:
+          summary: "Over 20% of synthetic streams paused for more than two seconds after text began"
