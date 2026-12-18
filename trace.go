@@ -41,6 +41,10 @@ func encodeSpan(r result) []byte {
 		"attributes": []object{attr("stream.outcome", names[r.status])},
 	}
 	if r.seen {
+		span["attributes"] = append(span["attributes"].([]object), object{
+			"key":   "stream.max_silence_ns",
+			"value": object{"intValue": strconv.FormatInt(r.silence.Nanoseconds(), 10)},
+		})
 		span["events"] = []object{{"name": "first_content", "timeUnixNano": timestamp(r.first)}}
 	}
 	payload, _ := json.Marshal(object{"resourceSpans": []object{{

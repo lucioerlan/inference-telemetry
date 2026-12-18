@@ -38,6 +38,7 @@ type result struct {
 	elapsed time.Duration
 	first   time.Duration
 	seen    bool
+	silence time.Duration
 }
 
 func run(ctx context.Context, client *http.Client, url, token, mode string) (r result) {
@@ -83,6 +84,19 @@ func run(ctx context.Context, client *http.Client, url, token, mode string) (r r
 // Scan one bounded, LF or CRLF delimited SSE event at a time. The receiver
 // never accumulates the generated answer and never reports provider strings.
 func readEvents(body io.Reader, r *result) outcome {
+	return timedEvents(body, r, func() time.Duration { return time.Since(r.start) })
+}
+
+// Measure reader-visible silence. Only content advances the cursor, so
+// heartbeat comments and a slow provider usage trailer cannot mask a stall.
+func timedEvents(body io.Reader, r *result, elapsed func() time.Duration) outcome {
+	var last time.Duration
+	closeGap := func(at time.Duration) {
+		if r.seen {
+			r.silence = max(r.silence, at-last)
+		}
+	}
+	defer func() { closeGap(elapsed()) }()
 	const eventLimit = 128 << 10
 	lr := &io.LimitedReader{R: body, N: 4 << 20}
 	lines := bufio.NewScanner(lr)
@@ -127,8 +141,8 @@ func readEvents(body io.Reader, r *result) outcome {
 		}
 		var frame struct {
 			Choices []struct {
-				Delta struct{ Content string } `json:"delta"`
-				Finish *string `json:"finish_reason"`
+				Delta  struct{ Content string } `json:"delta"`
+				Finish *string                  `json:"finish_reason"`
 			} `json:"choices"`
 			Error json.RawMessage `json:"error"`
 		}
@@ -143,8 +157,13 @@ func readEvents(body io.Reader, r *result) outcome {
 		}
 		if len(frame.Choices) == 1 {
 			choice := frame.Choices[0]
-			if !r.seen && choice.Delta.Content != "" {
-				r.first, r.seen = time.Since(r.start), true
+			if choice.Delta.Content != "" {
+				at := elapsed()
+				closeGap(at)
+				if !r.seen {
+					r.first, r.seen = at, true
+				}
+				last = at
 			}
 			finished = choice.Finish != nil && *choice.Finish != ""
 		}
