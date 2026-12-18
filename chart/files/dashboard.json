@@ -2,7 +2,7 @@
   "title": "Inference · Streaming reliability",
   "uid": "inference-stream-quality",
   "schemaVersion": 40,
-  "version": 1,
+  "version": 2,
   "timezone": "browser",
   "tags": [
     "inference",
@@ -489,6 +489,53 @@
           "refId": "A",
           "expr": "time() - synthetic_stream_last_run_timestamp_seconds{namespace=~\"$namespace\"}",
           "legendFormat": "{{pod}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          }
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "title": "Longest pause after text begins, p95",
+      "description": "One maximum per stream that emitted text. A gap can end at the last observed event of an interrupted response.",
+      "id": 11,
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 40,
+        "w": 24,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (job, le) (rate(synthetic_stream_max_silence_seconds_bucket{namespace=~\"$namespace\"}[10m])))",
+          "legendFormat": "{{job}} · p95 silence",
           "datasource": {
             "type": "prometheus",
             "uid": "${prometheus}"
