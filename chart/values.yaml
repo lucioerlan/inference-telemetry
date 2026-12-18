@@ -1,6 +1,6 @@
 replicas: 2
 probe:
-  image: inference-telemetry:1.0.0
+  image: inference-telemetry:1.1.0
   tokenSecret: synthetic-gateway
   resources:
     requests: {cpu: 25m, memory: 32Mi}
